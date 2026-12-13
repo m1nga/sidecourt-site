@@ -1,41 +1,106 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100f12">
-  <meta name="description" content="Make and play an ordered YouTube mix. Paste video links, preview the sequence, and share it.">
+  <meta name="description" content="Turn YouTube or YouTube Music links into a playable mix. Import a public playlist, arrange your tracks and share one link.">
   <link rel="canonical" href="https://sidecourt.space/mixtape/">
   <title>Mixtape · CD Studio</title>
-  <link rel="stylesheet" href="brand-tokens.css"><link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="brand-tokens.css">
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="mix.js"></script>
+  <script defer src="youtube.js"></script>
   <script defer src="studio.js"></script>
 </head>
-<body>
-  <header><a href="./" aria-label="Mixtape home"><img src="logo.svg" width="154" height="35" alt="Mixtape"></a>
-    <nav><a href="ai/">Use with AI ↗</a><a href="/">SideCourt ↗</a></nav>
+<body class="studio">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3.8Q6 2 7.6 3L21 11Q22.5 12 21 13L7.6 21Q6 22 6 20Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="5" stroke-linecap="butt" d="M7.5 3v18m9-18v18"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M10 14l4-4M8 10l-2 1.8a5 5 0 0 0 7 7l2-2M16 14l2.5-2.3a5 5 0 0 0-7.1-7.1L9 7"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l5-1L21 7l-4-4L5 15Z"/></symbol>
+    <symbol id="i-yt" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" fill-rule="evenodd" d="M12 4c10.8 0 11.5.4 11.5 8S22.8 20 12 20 .5 19.6.5 12 1.2 4 12 4zm-2.3 4.4v7.2L16 12z"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12h-4"/></symbol>
+    <symbol id="i-drag" viewBox="0 0 24 24"><path stroke-width="3.6" d="M9 5h0m6 0h0M9 12h0m6 0h0M9 19h0m6 0h0"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  </svg>
+  <header>
+    <a href="./" aria-label="Mixtape home"><img src="logo.svg" width="146" height="33" alt="Mixtape"></a>
+    <nav><a href="ai/">Use with AI <svg aria-hidden="true"><use href="#i-arrow"/></svg></a><a href="/">SideCourt <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
   </header>
   <main>
     <section class="deck" aria-labelledby="mix-title">
-      <div class="cover"><img id="cover" src="player.webp" alt="A silver portable CD player with an iridescent disc." width="1280" height="960"><div id="player"></div></div>
+      <div class="cover">
+        <img id="cover" src="player.webp" alt="A silver CD player with an iridescent disc." width="1280" height="960">
+        <div id="player"></div>
+      </div>
       <div class="readout">
-        <p id="source" class="caption">Studio selection</p>
-        <h1 id="mix-title">After the rain</h1>
-        <p id="summary">Three instrumental jazz recordings.</p>
-        <div class="actions"><button type="button" id="play">Play mix</button><button type="button" class="secondary" id="share">Copy preview link</button></div>
+        <p class="caption"><span class="led"></span><span id="source">Studio selection</span></p>
+        <div class="title">
+          <h1 id="mix-title" dir="auto">After the rain</h1>
+          <button id="rename" class="icon" title="Rename mix" aria-label="Rename mix"><svg aria-hidden="true"><use href="#i-edit"/></svg></button>
+        </div>
+        <form id="renaming" hidden>
+          <input id="name" aria-label="Mix title" maxlength="120" placeholder="Untitled mix" dir="auto">
+          <button type="submit" class="secondary">Done</button>
+        </form>
+        <p id="summary">3 tracks · 21:18</p>
+        <div class="actions">
+          <button id="play" class="primary"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Play mix</span></button>
+          <button class="secondary" id="share"><svg aria-hidden="true"><use href="#i-share"/></svg>Copy link</button>
+        </div>
+        <p role="status" id="play-status"></p>
         <p role="status" id="share-status"></p>
         <input id="share-url" readonly aria-label="Preview link" hidden>
       </div>
     </section>
-    <div class="studio">
-      <section aria-labelledby="tracks-heading"><h2 id="tracks-heading">Tracklist</h2><ol id="tracklist"></ol></section>
-      <section aria-labelledby="edit-heading"><h2 id="edit-heading">Make your mix</h2>
-        <form id="editor"><label for="name">Mix title</label><input id="name" maxlength="120" placeholder="Untitled mix">
-          <label for="tracks">YouTube links or video IDs</label>
-          <textarea id="tracks" rows="5" required aria-describedby="format" placeholder="Paste your tracks here"></textarea>
-          <small id="format">Add 1–30 in playing order. Separate with spaces, commas or new lines.</small>
-          <button type="submit">Build preview</button><p role="status" id="edit-status"></p>
-        </form>
-      </section>
-    </div>
+    <section class="queue" aria-labelledby="tracks-heading">
+      <div class="queue-head">
+        <h2 id="tracks-heading">Tracklist <span id="count"></span></h2>
+        <button id="undo" class="text" hidden><svg aria-hidden="true"><use href="#i-undo"/></svg>Undo</button>
+        <button id="reset" class="text"><svg aria-hidden="true"><use href="#i-add"/></svg>New mix</button>
+      </div>
+      <form id="editor">
+        <div class="import-line">
+          <svg class="youtube" aria-hidden="true"><use href="#i-yt"/></svg>
+          <textarea id="tracks" rows="1" maxlength="40000" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="YouTube or YouTube Music links, playlist or video IDs" aria-describedby="format" placeholder="YouTube link"></textarea>
+          <button id="import" class="import" type="submit">Paste &amp; import</button>
+        </div>
+        <div class="options">
+          <small id="format">YouTube &amp; YouTube Music · Import songs or a public playlist to replace the demo.</small>
+          <label id="playlist-option" hidden><input type="checkbox" id="whole-list"> Import the whole playlist</label>
+        </div>
+        <p role="status" id="edit-status"></p>
+      </form>
+      <ol id="tracklist"></ol>
+      <p id="blank" hidden>Copy a song or public playlist link, then select Paste &amp; import.</p>
+    </section>
   </main>
-  <footer><a href="privacy/">Privacy</a></footer>
-</body></html>
+  <footer><span>Mixtape &nbsp;/&nbsp; CD Studio</span><a href="privacy/">Privacy</a></footer>
+  <dialog id="importing" aria-labelledby="loading">
+    <h2 id="loading">Reading playlist…</h2>
+    <div id="playlist-player"></div>
+    <button id="cancel" class="secondary">Cancel</button>
+  </dialog>
+  <template id="track">
+    <li>
+      <span class="grip" aria-hidden="true"><svg><use href="#i-drag"/></svg></span>
+      <span class="position"></span>
+      <button class="song" data-action="play">
+        <span class="art" aria-hidden="true"><svg><use href="#i-play"/></svg></span>
+        <span class="song-copy"><strong dir="auto"></strong><span dir="auto"></span></span>
+      </button>
+      <div class="tools">
+        <a target="_blank" rel="noopener noreferrer" class="icon"><svg aria-hidden="true"><use href="#i-yt"/></svg></a>
+        <button class="icon" data-action="up"><svg aria-hidden="true"><use href="#i-up"/></svg></button>
+        <button class="icon" data-action="down"><svg aria-hidden="true"><use href="#i-down"/></svg></button>
+        <button class="icon" data-action="remove"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+    </li>
+  </template>
+</body>
+</html>
