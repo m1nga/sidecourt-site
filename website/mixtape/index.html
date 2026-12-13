@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100f12">
   <meta name="description" content="Turn YouTube or YouTube Music links into a playable mix. Import a public playlist, arrange your tracks and share one link.">
@@ -30,7 +31,7 @@
   </svg>
   <header>
     <a href="./" aria-label="Mixtape home"><img src="logo.svg" width="146" height="33" alt="Mixtape"></a>
-    <nav><a href="ai/">Use with AI <svg aria-hidden="true"><use href="#i-arrow"/></svg></a><a href="/">SideCourt <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
+    <nav><button id="shelf" aria-haspopup="dialog">My mixes</button><a href="ai/">Use with AI <svg aria-hidden="true"><use href="#i-arrow"/></svg></a><a class="sidecourt" href="/">SideCourt <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
   </header>
   <main>
     <section class="deck" aria-labelledby="mix-title">
@@ -52,8 +53,13 @@
         <div class="actions">
           <button id="play" class="primary"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Play mix</span></button>
           <button class="secondary" id="share"><svg aria-hidden="true"><use href="#i-share"/></svg>Copy link</button>
+          <button class="secondary" id="store" aria-haspopup="dialog">Save</button>
         </div>
         <p role="status" id="play-status"></p>
+        <div id="listen-elsewhere" hidden>
+          <a id="open-music" target="_blank" rel="noopener">Open in YouTube Music</a>
+          <a id="open-youtube" target="_blank" rel="noopener">Open in YouTube</a>
+        </div>
         <p role="status" id="share-status"></p>
         <input id="share-url" readonly aria-label="Preview link" hidden>
       </div>
@@ -85,6 +91,22 @@
     <h2 id="loading">Reading playlist…</h2>
     <div id="playlist-player"></div>
     <button id="cancel" class="secondary">Cancel</button>
+  </dialog>
+  <dialog id="saved" aria-labelledby="saved-title">
+    <div class="modal-heading">
+      <h2 id="saved-title">My mixes</h2>
+      <button id="close-saved" class="icon" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <p class="hint">Mixes stay in this browser. Copy their links before clearing site data.</p>
+    <form id="save-form" hidden>
+      <label for="save-name">Mix title</label>
+      <div class="save-line">
+        <input id="save-name" required maxlength="120" dir="auto">
+        <button type="submit" id="save-now" class="import">Save</button>
+      </div>
+    </form>
+    <p role="status" id="library-status"></p>
+    <div id="saved-list"></div>
   </dialog>
   <template id="track">
     <li>

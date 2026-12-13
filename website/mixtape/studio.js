@@ -48,12 +48,14 @@
     playing = loading = false;
     current = -1;
     notice("play-status");
+    $("listen-elsewhere").hidden = true;
   }
 
   function play(index) {
     if (!mix.tracks[index]) return;
     notice("play-status");
     if (player && !loading) {
+      current = index;
       player.go(index);
       return;
     }
@@ -62,15 +64,19 @@
     loading = true;
     player = MixYouTube.start($("player"), mix.tracks, index, (state, position) => {
       current = position;
-      loading = false;
-      playing = state === 1 || state === 3;
-      notice("play-status", state === -1 ? "Press play in the YouTube player to start." : "");
+      loading = state === 3;
+      playing = state === 1;
+      notice("play-status", state === -1 ? "Press play in the YouTube player to start." : loading ? "Buffering…" : "");
       if (state === 0 && current === mix.tracks.length - 1) stop();
       updateTransport();
     }, message => {
+      const id = mix.tracks[current] || mix.tracks[index];
       player = null;
       stop();
       notice("play-status", message, true);
+      $("open-music").href = "https://music.youtube.com/watch?v=" + id;
+      $("open-youtube").href = "https://www.youtube.com/watch?v=" + id;
+      $("listen-elsewhere").hidden = false;
       updateTransport();
     });
     updateTransport();
@@ -162,7 +168,7 @@
     $("mix-title").parentElement.hidden = false;
     $("count").textContent = number(mix.tracks.length);
     $("undo").hidden = !undo.length;
-    $("reset").disabled = $("share").disabled = !mix.tracks.length;
+    $("store").disabled = $("reset").disabled = $("share").disabled = !mix.tracks.length;
     $("blank").hidden = !!mix.tracks.length;
     $("share-url").hidden = true;
     notice("share-status");
@@ -185,7 +191,8 @@
     else hash = Mix.fragment(selection) + (selection.demo ? "&demo=1" : "");
     if (saveUndo) remember();
     render(selection);
-    history.replaceState(null, "", hash || location.pathname + location.search);
+    try { history.replaceState(null, "", hash || location.pathname + location.search); }
+    catch { /* The mix still works if the browser blocks history updates. */ }
   }
   function openLink() {
     importing?.abort();
@@ -361,5 +368,86 @@
       notice("share-status", "Copy the selected link.");
     }
   };
+  const libraryKey = "mixtape.library.v1";
+  const libraryDialog = $("saved");
+  const libraryWarning = "Browser storage is unavailable. Use Copy link to keep a copy of your mix.";
+
+  function library() {
+    const saved = JSON.parse(localStorage.getItem(libraryKey) || "[]");
+    if (!Array.isArray(saved)) throw new Error();
+    return saved.map(hash => Mix.fromHash(hash));
+  }
+  function writeLibrary(entries) {
+    localStorage.setItem(libraryKey, JSON.stringify(entries.map(Mix.fragment)));
+  }
+  function showSaved() {
+    const container = $("saved-list");
+    container.replaceChildren();
+    try {
+      const entries = library();
+      if (!entries.length) {
+        container.textContent = "No mixes saved yet.";
+        return;
+      }
+      for (const entry of entries) {
+        const row = document.createElement("div");
+        row.className = "library-row";
+        const load = document.createElement("button");
+        const length = document.createElement("span");
+        length.textContent = count(entry.tracks.length);
+        load.textContent = entry.title;
+        load.append(length);
+        load.onclick = () => {
+          save(entry);
+          editor.value = "";
+          inputChanged();
+          libraryDialog.close();
+        };
+        const remove = document.createElement("button");
+        remove.textContent = "Delete";
+        remove.setAttribute("aria-label", "Delete " + entry.title);
+        remove.onclick = () => {
+          if (!window.confirm("Delete “" + entry.title + "” from this browser?")) return;
+          try {
+            const key = Mix.fragment(entry);
+            writeLibrary(library().filter(item => Mix.fragment(item) !== key));
+            notice("library-status", "Deleted from this browser.");
+            showSaved();
+          } catch { notice("library-status", libraryWarning, true); }
+        };
+        row.append(load, remove);
+        container.append(row);
+      }
+    } catch { notice("library-status", libraryWarning, true); }
+  }
+  function openLibrary(saving) {
+    $("save-form").hidden = !saving;
+    $("saved-title").textContent = saving ? "Save mix" : "My mixes";
+    $("save-name").value = mix.title;
+    notice("library-status");
+    showSaved();
+    libraryDialog.showModal();
+    if (saving) $("save-name").select();
+  }
+  $("shelf").onclick = () => openLibrary(false);
+  $("store").onclick = () => openLibrary(true);
+  $("close-saved").onclick = () => libraryDialog.close();
+  $("save-form").onsubmit = event => {
+    event.preventDefault();
+    const title = $("save-name").value.trim();
+    if (!title) return notice("library-status", "Enter a mix title.", true);
+    const entry = { title, tracks: mix.tracks };
+    try {
+      const entries = library();
+      const existing = entries.find(item => item.title === title);
+      if (existing && Mix.fragment(existing) !== Mix.fragment(entry) &&
+          !window.confirm("Replace the saved tracks in “" + title + "” with this tracklist?")) return;
+      writeLibrary([entry, ...entries.filter(item => item.title !== title)]);
+    } catch { return notice("library-status", libraryWarning, true); }
+    if (mix.title !== entry.title || mix.demo) save(entry);
+    libraryDialog.close();
+    notice("share-status", "Saved to My mixes in this browser.");
+  };
+
   openLink();
 })();

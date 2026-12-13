@@ -71,3 +71,12 @@ test('cached previews use saved text and relevant matches without changing the s
   assert.equal(result.endsWith('…'),true);
   assert.equal(result.isWellFormed(),true);
 });
+
+test('the initial page is readable even when scripts cannot start',()=>{
+  const html=require('node:fs').readFileSync(require.resolve('../website/redbot/app/index.html'),'utf8');
+  const main=html.match(/<main id="main">([\s\S]*?)<\/main>/)[1];
+  assert.match(main,/示例收藏/);
+  assert.match(main,/<details><summary>[^<]+<\/summary><p>[^<]+<\/p><\/details>/);
+  assert.match(main,/重新打开网页/);
+  assert.doesNotMatch(main,/正在打开 RedBot/);
+});

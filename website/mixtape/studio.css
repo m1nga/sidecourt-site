@@ -52,9 +52,11 @@ h1 { font-size:clamp(2.65rem,5.6vw,4.9rem); line-height:1.05; letter-spacing:-.0
 #summary { color:var(--muted); overflow-wrap:anywhere }
 .actions button svg,.text svg { margin-right:7px }
 .actions button+button { margin-left:12px }
-.actions { margin-top:26px; flex-wrap:wrap }
+.actions { margin-top:26px; flex-wrap:wrap; row-gap:9px }
 [role=status] { margin-top:10px; font-size:.9rem; line-height:1.4; color:var(--lime); overflow-wrap:anywhere }
 [role=status].error { color:#ffab97 }
+#listen-elsewhere { display:flex; flex-wrap:wrap; gap:4px 18px; margin-top:4px; font-size:.9rem }
+#listen-elsewhere a { padding:10px 0; text-underline-offset:4px }
 input:not([type=checkbox]),textarea { min-width:0; width:100%; border:1px solid #524d56; border-radius:8px; background:#1e1d21; padding:12px }
 #share-url { margin-top:12px }
 .queue { border-top:1px solid var(--line) }
@@ -76,7 +78,7 @@ h2 { font-size:1.65rem; line-height:1.25; margin-right:auto }
 .options input { accent-color:var(--lime) }
 .options label { cursor:pointer; color:var(--mixtape-cream) }
 #tracklist { padding:0; margin:10px 0 0; list-style:none }
-#tracklist li { display:flex; align-items:center; border-bottom:1px solid #302e33; gap:12px; padding:14px 0; min-height:82px }
+#tracklist li { display:flex; align-items:center; border-bottom:1px solid #302e33; gap:0; padding:14px 0; min-height:82px }
 #tracklist li:last-child { border:0 }
 #tracklist li.drop { box-shadow:inset 0 2px var(--lime) }
 .grip { margin-right:12px; cursor:grab; color:#65616c; padding:8px 0; display:flex }
@@ -159,4 +161,30 @@ dialog::backdrop { background:#000b }
   .youtube { display:none }
   .text svg { margin-right:3px }
   header img { width:100px }
+}
+
+#shelf { font-size:14px; padding:10px 0; color:var(--mixtape-lilac); margin-right:26px }
+.modal-heading,.save-line,.library-row { display:flex; align-items:center }
+.hint { color:var(--muted); font-size:14px; margin:10px 0 14px }
+.save-line { margin:6px 0 18px }
+#saved-list { margin-top:12px }
+.library-row { border-top:1px solid var(--line); gap:14px }
+.library-row button:first-child { flex:1; min-width:0; display:block; text-align:left; padding:14px 0; overflow-wrap:anywhere }
+.library-row button:first-child:hover { color:var(--lime) }
+.library-row span { display:block; color:var(--muted); font-size:14px; margin-top:4px; font-weight:400 }
+.library-row button:last-child { color:#feb6a7; font-size:14px; min-height:44px; flex:none }
+@media(max-width:900px) {
+  .actions button { font-size:14px; padding-inline:12px }
+  .actions button svg { margin-right:4px; width:17px }
+}
+@media(max-width:660px) {
+  #shelf { margin-right:14px }
+  #listen-elsewhere { justify-content:center }
+}
+@media(max-width:470px) {
+  nav .sidecourt { display:none }
+}
+@media(max-width:360px) {
+  .actions button { padding-inline:10px }
+  .actions button svg { display:none }
 }
