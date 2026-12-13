@@ -37,7 +37,18 @@ function mergeItems(before,incoming){let map=new Map(before.map(x=>[x.id,x]));le
 const synonyms=[['设计','design','界面','交互','ui','ux'],['咖啡','coffee','冲煮','espresso','手冲'],['健身','fitness','运动','训练'],['记忆','memory','上下文'],['工作流','workflow','自动化'],['营销','marketing','seo','geo'],['音乐','music','配乐'],['视频','video','剪辑'],['agent','智能体'],['收藏','bookmark']];
 // Fold only the search copy; original passages remain available unchanged as evidence.
 function normalizeSearchText(value){let api=root.RedBotText;if(!api&&typeof require==='function'){try{api=require('./text.js');}catch{}}const raw=typeof value==='string'?value:'';return (api?.simplify?api.simplify(raw):raw).normalize('NFKC').toLowerCase();}
-function searchText(item,annotation){return normalizeSearchText([sourceBody(item),item.title,item.author,item.category,...(item.tags||[]),item.research?.limits,annotation?.note,annotation?.category].filter(Boolean).join(' '));}
+// Avoid repeating the full Chinese text conversion on every keystroke. Keep this
+// cache off the saved/exported records and invalidate it even for in-place edits.
+const searchCopies=new WeakMap();
+function searchText(item,annotation){
+ const raw=[sourceBody(item),item.title,item.author,item.category,...(item.tags||[]),item.research?.limits,annotation?.note,annotation?.category].filter(Boolean).join(' ');
+ const cached=searchCopies.get(item);
+ if(cached?.raw===raw)return cached.text;
+ const text=normalizeSearchText(raw);
+ if(raw.length<=4096)searchCopies.set(item,{raw,text});
+ else searchCopies.delete(item);
+ return text;
+}
 function score(item,annotation,query){let q=normalizeSearchText(query).trim();if(!q)return 1;const title=normalizeSearchText(item.title), all=searchText(item,annotation);const terms=q.split(/\s+/).filter(Boolean);let total=0;for(const t of terms){let group=synonyms.find(g=>g.includes(t));let variants=group||[t];let best=0;for(const v of variants){if(title.includes(v))best=Math.max(best,20+(v===t?10:0));else if(all.includes(v))best=Math.max(best,5+(v===t?3:0));}if(!best)return 0;total+=best;}return total;}
 function filterItems(items,state,view,filter,query,sort){const ann=state.annotations||{};let list=items.map(x=>({item:x,annotation:ann[x.id]||{},score:score(x,ann[x.id],query)})).filter(({item:x,annotation:a,score:s})=>{
  if(!s)return false;if(view==='trash')return a.trashed;if(a.trashed)return false;if(view==='archived'){if(!a.archived)return false;}else if(a.archived)return false;

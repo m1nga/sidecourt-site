@@ -1,7 +1,7 @@
 /* RedBot saved-content client. User text is never passed through translation. */
 (() => {
   'use strict';
-  const C = ShelfCore, R = RedBotCheck, Q = RedBotQuick, APP_VERSION = '1.14.0';
+  const C = ShelfCore, R = RedBotCheck, Q = RedBotQuick, APP_VERSION = '1.15.0';
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
@@ -83,14 +83,14 @@
     data.remoteCursor = nextCursor;
     if (persist) await save();
     if (tab === 'library' && $('#cards')) { if (changed) cards(); updateProgress(); }
-    else if (tab === 'home' && $('#goal-form')) updateProgress();
+    else if (tab === 'home' && $('#goal-form')) { if(persist)renderRecentRows(); updateProgress(); }
     else render();
     refreshDetail();
     if(tab==='home'&&answer)refreshQuickAnswer();
     return complete;
   }
   function cancelSearch(){searchGeneration++;window.RedBotAI?.cancel();working=false;searchProgress='';}
-  function resetSearchScope(){recentPending=true;libraryPage=null;reads.clear();intelligence.clear();consumedJobs.clear();cancelSearch();window.RedBotAI?.setScope(libraryKey());answer=null;searchCoverage=null;}
+  function resetSearchScope(){resetRecent();recentPending=true;libraryPage=null;reads.clear();intelligence.clear();consumedJobs.clear();cancelSearch();window.RedBotAI?.setScope(libraryKey());answer=null;searchCoverage=null;}
   function coverageText(c){if(!c)return '';return c.complete?t('已检索全部 '+c.rows+' 条收藏与方法，共 '+c.indexedChunks+' 个文字片段；复用 '+c.cacheHits+' 个缓存片段。','Searched all '+c.rows+' saves and methods, '+c.indexedChunks+' text chunks; '+c.cacheHits+' cached chunks reused.')+(c.persistentCache?'':t(' 本次缓存未能保存，刷新后可能需要重新计算。',' Cache could not be saved; a reload may recompute it.')):t('正在检索 '+c.rows+' / '+c.totalRows+' 条；已处理 '+c.indexedChunks+' 个文字片段。','Searching '+c.rows+' / '+c.totalRows+' entries; '+c.indexedChunks+' text chunks processed.');}
   function searchStatus(){return `<div id="search-status" role="status" aria-live="polite"><p>${esc(searchProgress||coverageText(searchCoverage))}</p>${working?`<button type="button" data-action="cancel-search">${t('取消查找','Cancel search')}</button>`:''}</div>`;}
   function requirementsHTML(result){
@@ -148,7 +148,7 @@
         if(result.connection){
           rememberConnection({...result.connection,api:config.api});offlineKey=null;resetSearchScope();
           data=normalize(await cacheRead()||{items:[],annotations:{},collections:[],guides:[],goalState:{}});
-          lastFetch='';initial=true;dismiss();tab='library';render();await refreshStatus();return;
+          lastFetch='';initial=true;dismiss();tab='home';render();await refreshStatus();return;
         }
       }
       if(!silent)connectionDialog();
@@ -298,13 +298,13 @@
     toastTimer = setTimeout(()=>$('#notice').hidden = true, 5500);
   }
   function modal(html, kind = '') {
-    dialogFocus = document.activeElement;
+    if(!$('#dialog').open) dialogFocus = document.activeElement;
     $('#dialog').dataset.kind = kind;
     $('#dialog-body').innerHTML = html;
     $('#dialog-close').ariaLabel = t('关闭','Close');
     if (!$('#dialog').open) $('#dialog').showModal();
   }
-  function dismiss() { if($('#dialog').dataset.kind==='ai'){aiLoadGeneration++;window.RedBotAI?.cancel();} $('#dialog').close(); detailId = null; if (dialogFocus?.isConnected) dialogFocus.focus(); }
+  function dismiss() { if($('#dialog').dataset.kind==='ai'){aiLoadGeneration++;window.RedBotAI?.cancel();} $('#dialog').close(); detailId = null; detailOrder=[]; if (dialogFocus?.isConnected) dialogFocus.focus({preventScroll:true}); }
 
   function activity() {
     if (offline && credentials) return t('同步暂不可用','Sync unavailable');
@@ -355,20 +355,104 @@
   function updateProgress() {
     const region = $('#scan-progress');
     if (region) region.innerHTML = progressHTML();
-    const recent=$('#recent-saves');if(recent)recent.outerHTML=recentHTML();
+    recentStatus();
     const refresh = $('.library-heading [data-action="sync"]');
     if (refresh) refresh.disabled = status?.job?.state === 'running';
   }
   function progressHTML() {
-    if(tab==='home'&&status?.state==='connected'&&!offline&&!isScanning())return '';
+    if(tab==='home'&&data.items.length&&status?.state==='connected'&&!offline&&!isScanning())return '';
     return scanLine()+readingLine();
   }
+  const RECENT_PAGE = 12;
+  let recentQuery='', recentFilter='all', recentLimit=RECENT_PAGE, searchTimer;
+  let recentOrder=[], detailOrder=[];
+  function resetRecent(){
+    clearTimeout(searchTimer);
+    recentQuery=''; recentFilter='all'; recentLimit=RECENT_PAGE; recentOrder=[]; detailOrder=[];
+  }
+  function recentStatus(){
+    const button=$('#recent-refresh'), label=$('#recent-status');
+    if(!button)return;
+    const busy=status?.job?.state==='running';
+    button.disabled=busy;
+    if(!label)return;
+    label.textContent=busy&&status.job.kind==='recent'?t('正在刷新…','Checking…'):
+      offline?t('离线副本','Offline copy'):
+      data.recent?.at?date(data.recent.at):'';
+  }
+  function originalLink(x){
+    const url=R.safeLink(x.url);
+    return url?`<a class="open-original" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${t('打开原文','Open original')} · ${esc(x.title)}">${t('原文','Source')} ↗</a>`:'';
+  }
+  function recentRow(x){
+    const id=esc(x.id),a=annotation(x.id),image=C.imageURL(x.image);
+    const clip=Q.preview(x,a,recentQuery),ready=!!completeContent(x);
+    const type=x.type==='video'?t('视频','Video'):x.type==='note'?t('图文','Post'):t('链接','Link');
+    const statusLabel=ready?t('可复制','Ready'):clip?t('有摘录','Excerpt'):a.note?t('有笔记','Notes'):t('仅标题','Title only');
+    const metadata=[x.author,type,statusLabel].filter(Boolean).join(' · ');
+    return `<article class="recent-row">
+      <button class="recent-save" data-action="detail" data-id="${id}">
+        <span class="recent-cover ${x.type==='video'?'video':''}" aria-hidden="true">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+            ${x.type==='video'?'<circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/>':'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>'}
+          </svg>
+          ${image?`<img src="${esc(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}
+        </span>
+        <span class="recent-body">
+          <span class="recent-title">${a.favorite?'<span class="recent-star">★</span> ':''}${esc(x.title)}</span>
+          ${clip?`<span class="recent-clip">${esc(simple(clip))}</span>`:''}
+          <span class="recent-author">${esc(metadata)}</span>
+        </span>
+      </button>
+      <div class="recent-actions">
+        ${ready?`<button data-action="copy-content" data-id="${id}" aria-label="${t('复制给 AI','Copy for AI')} · ${esc(x.title)}">${t('复制','Copy')}</button>`:''}
+        ${originalLink(x)}
+      </div>
+    </article>`;
+  }
+  function renderRecentRows(){
+    const list=$('#recent-list');
+    if(!list)return;
+    clearTimeout(searchTimer);
+    const rows=Q.browse(data,recentQuery,recentFilter);
+    recentOrder=rows.map(row=>row.id);
+    $('#recent-count').textContent=rows.length+t(' 条',' saves');
+    list.innerHTML=rows.slice(0,recentLimit).map(recentRow).join('')||
+      `<div class="recent-empty"><p>${t('没有找到符合条件的收藏。','No matching saves.')}</p><button data-action="recent-clear">${t('清除搜索和筛选','Clear search and filters')}</button></div>`;
+    list.querySelectorAll('img').forEach(img=>img.onerror=()=>img.hidden=true);
+    $('#recent-more').hidden=rows.length<=recentLimit;
+    $('#recent-filters').querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.filter===recentFilter)));
+  }
   function recentHTML() {
-    const ids=data.recent?.ids||[],byId=new Map(data.items.map(x=>[x.id,x]));
-    const rows=(ids.length?ids.map(id=>byId.get(id)).filter(Boolean):[...data.items].sort((a,b)=>a.position-b.position)).filter(x=>!annotation(x.id).trashed).slice(0,3);
-    if(!rows.length)return '<section id="recent-saves"></section>';
-    const busy=status?.job?.state==='running'&&status.job.kind==='recent';
-    return `<section id="recent-saves" class="recent-saves"><div class="recent-heading"><h2>${t('最近收藏','Recent saves')}</h2><button data-action="sync" ${busy?'disabled':''}>${busy?t('正在找新收藏…','Checking…'):t('刷新 ↻','Refresh ↻')}</button></div><div class="recent-list">${rows.map(x=>`<button class="recent-save" data-action="detail" data-id="${esc(x.id)}"><span class="recent-title">${esc(x.title)}</span><span class="recent-author">${esc(x.author)} · ${completeContent(x)?t('已读，可直接复制','Read · ready to copy'):x.type==='video'?t('视频 · 点开读取','Video · open to read'):t('点开读取','Open to read')}</span><span class="recent-open" aria-hidden="true">↗</span></button>`).join('')}</div><p class="recent-status" role="status">${busy?t('先看已有收藏，新帖子找到后就会出现。','Your saves stay usable while new posts arrive.'):data.recent?.at?t('已检查最新收藏 · ','Latest saves checked · ')+esc(date(data.recent.at)):t('点开一篇，先读重点。','Open a save to read its key points.')}</p></section>`;
+    const filters=[['all',t('全部','All')],['video',t('视频','Videos')],['note',t('图文与链接','Posts & links')],['favorite',t('常用','Favorites')],['ready',t('可复制','Ready')]];
+    return `<section id="recent-saves" class="recent-saves">
+      <div class="recent-heading"><h1>${t('收藏速览','Quick view')}</h1><span id="recent-count" role="status"></span>
+        ${credentials?`<span id="recent-status"></span><button id="recent-refresh" data-action="sync">${t('刷新','Refresh')} ↻</button>`:''}
+      </div>
+      <div class="recent-search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+        <label class="sr-only" for="recent-query">${t('搜索全部收藏','Search all saves')}</label>
+        <input type="search" id="recent-query" maxlength="200" value="${esc(recentQuery)}" placeholder="${t('搜标题、作者、正文或笔记','Search titles, authors, text or notes')}">
+      </div>
+      <div id="recent-filters" role="group" aria-label="${t('筛选收藏','Filter saves')}">
+        ${filters.map(([key,name])=>`<button data-action="recent-filter" data-filter="${key}" aria-pressed="${recentFilter===key}">${name}</button>`).join('')}
+      </div>
+      ${ideaSearchHTML()}
+      <div id="recent-list"></div>
+      <button id="recent-more" data-action="recent-more" hidden>${t('再看一些','Show more')}</button>
+    </section>`;
+  }
+  function setupRecent(){
+    recentStatus();
+    const field=$('#recent-query');
+    if(!field)return;
+    renderRecentRows();
+    field.oninput=e=>{
+      recentQuery=e.target.value; recentLimit=RECENT_PAGE;
+      clearTimeout(searchTimer);
+      if(!e.isComposing)searchTimer=setTimeout(renderRecentRows,80);
+    };
+    field.oncompositionend=()=>{recentQuery=field.value;renderRecentRows();};
   }
   function readingLine() {
     if(!credentials || !data.items.length)return '';
@@ -378,11 +462,27 @@
     const message=running||paused?t(`已读 ${finished} / ${data.items.length} 条，待完成 ${unread} 条。`,`Read ${finished} / ${data.items.length}; ${unread} still to complete.`):t(`已读 ${finished} / ${data.items.length} 条。${unread?'正文和视频会逐篇读取，读好一篇就能用。':'现在可以直接搜索和查看。'}`,`Read ${finished} / ${data.items.length}. ${unread?'Post text and videos become available one at a time.':'Ready to search and browse.'}`);
     return `<aside class="scan-panel content-reading" role="status"><strong>${title}</strong><p>${message}${q?.failed?t(` ${q.failed} 条需要重试。`,` ${q.failed} need another attempt.`):''}</p>${running?`<button data-action="pause-reading">${t('暂停读取','Pause reading')}</button>`:`${unread>(q?.failed||0)?`<button data-action="read-all" ${paused&&q.currentId?'disabled':''}>${t(paused?'继续读取':'读取全部内容',paused?'Continue reading':'Read all content')}</button>`:''}${q?.failed?` <button data-action="retry-all">${t('重试未读成功的','Retry unsuccessful reads')}</button>`:''}`}</aside>`;
   }
+  function ideaSearchHTML(){
+    return `<details class="optional-search" ${goal||answer?'open':''}><summary>${t('按想法找收藏','Find saves for an idea')}</summary><form id="goal-form" class="goal-form"><label class="sr-only" for="goal">${t('你现在想做什么','Your current goal')}</label><textarea id="goal" rows="2" maxlength="1000" placeholder="${t('比如：我想让产品首页更简洁，不知道从哪改','For example: make my product homepage less cluttered')}">${esc(goal)}</textarea><button class="primary" ${working?'disabled':''}>${working?t('正在找…','Looking…'):t('找内容和方法 →','Find ideas and methods →')}</button></form>${searchStatus()}${data.goalState?.plan?.goal&&!goal?`<button class="saved-plan" data-action="resume"><small>${t('上次留下的事','PICK UP WHERE YOU LEFT OFF')}</small><strong>${esc(data.goalState.plan.goal)}</strong><span>↗</span></button>`:''}</details><div id="answer">${answerHTML()}</div>`;
+  }
   function renderHome() {
     const has = data.items.some(x=>!annotation(x.id).trashed);
-    $('#main').innerHTML = `<section class="intro ${has?'compact':''}"><p class="eyebrow">${t('少找一会儿，多用一点。','LESS SEARCHING. MORE DOING.')}</p><h1>${has?t('点开收藏，用起来。','Open a save. Put it to use.'):t('好东西收藏了，<br>然后呢？','You saved something good.<br>What next?')}</h1><p class="lead">${has?t('读懂文字、图片、视频和评论，留下有用内容，一键复制给 AI。','Read the text, images, video and comments. Get the useful content, ready to copy for AI.'):t('连接小红书，点开一篇收藏，读懂内容，复制给 AI。','Connect Xiaohongshu. Open a save, understand it, and copy it for AI.')}</p></section>
-    ${has?`${recentHTML()}<div class="browse-saves"><button class="primary" data-action="library">${t('查看全部收藏','Browse all saves')} · ${data.items.filter(x=>!annotation(x.id).trashed).length} ↗</button></div><details class="optional-search" ${goal||answer?'open':''}><summary>${t('按想法找收藏','Find saves for an idea')}</summary><form id="goal-form" class="goal-form"><label class="sr-only" for="goal">${t('你现在想做什么','Your current goal')}</label><textarea id="goal" rows="2" maxlength="1000" placeholder="${t('比如：我想让产品首页更简洁，不知道从哪改','For example: make my product homepage less cluttered')}">${esc(goal)}</textarea><button class="primary" ${working?'disabled':''}>${working?t('正在找…','Looking…'):t('找内容和方法 →','Find ideas and methods →')}</button></form>${searchStatus()}${data.goalState?.plan?.goal&&!goal?`<button class="saved-plan" data-action="resume"><small>${t('上次留下的事','PICK UP WHERE YOU LEFT OFF')}</small><strong>${esc(data.goalState.plan.goal)}</strong><span>↗</span></button>`:''}</details><div id="answer">${answerHTML()}</div><div id="scan-progress">${progressHTML()}</div>`:
-    `<div class="paper-stack" aria-hidden="true"><div class="paper back"><i></i><i></i><i></i></div><div class="paper front"><span>↗</span><p>${t('留给下一次<br>刚好需要的自己。','For the moment<br>you need it.')}</p><i></i></div></div><div class="welcome"><button class="primary" data-action="connection">${t('连接我的小红书 →','Connect my Xiaohongshu →')}</button><p>${t('登录后扫描收藏，无需上传文件。','Sign in to scan your saves. No file upload.')}</p><button class="quiet" data-action="demo">${t('先用示例试一试','Explore an example first')}</button></div>`}`;
+    document.body.classList.toggle('quick-mode',has);
+    $('#main').innerHTML = has?`${recentHTML()}<div class="browse-saves"><button data-action="library">${t('查看全部收藏','Browse all saves')} ↗</button></div><div id="scan-progress">${progressHTML()}</div>`:
+    `<section class="intro start-browsing">
+      <h1>${t('快速翻看小红书收藏','Browse your Xiaohongshu saves')}</h1>
+      <p class="lead">${t('搜标题、作者或正文，直接看摘录和原文。','Search by title, author or text. Read a preview or open the original.')}</p>
+      <div class="paper-stack" aria-hidden="true"><div class="paper back"><i></i><i></i><i></i></div><div class="paper front"><span>↗</span><p>${t('留给下一次<br>刚好需要的自己。','For the moment<br>you need it.')}</p><i></i></div></div>
+      <div class="welcome">
+        <button class="primary" ${credentials?'id="recent-refresh"':''} data-action="${credentials?'sync':'connection'}">${credentials?t('刷新最近收藏 ↻','Refresh recent saves ↻'):t('连接我的小红书 →','Connect my Xiaohongshu →')}</button>
+        <div class="welcome-options">
+          ${credentials?'':`<button data-action="demo">${t('先看示例','View examples')}</button>`}
+          <button data-action="import">${t('恢复备份','Restore backup')}</button>
+          <button data-action="add">${t('添加链接','Add a link')}</button>
+        </div>
+      </div>
+    </section><div id="scan-progress">${progressHTML()}</div>`;
+    setupRecent();
     $('#goal-form')?.addEventListener('submit', findStart);
     $('#goal')?.addEventListener('input', e=>{cancelSearch();goal=e.target.value;choice='';answer=null;if($('#answer'))$('#answer').innerHTML='';if($('#search-status'))$('#search-status').outerHTML=searchStatus();const submit=$('#goal-form button');if(submit){submit.disabled=false;submit.textContent=t('找内容和方法 →','Find ideas and methods →');}});
   }
@@ -467,6 +567,7 @@
     $('#cards').querySelectorAll('img').forEach(img=>img.onerror=()=>img.hidden=true);
   }
   function renderLibrary() {
+    document.body.classList.remove('quick-mode');
     $('#main').innerHTML = `<section class="library-heading"><div><p class="eyebrow">${t('你的积累，随时可用。','GOOD FINDS, WITHIN REACH.')}</p><h1>${t('我的收藏','My saves')}</h1></div><div class="actions"><button data-action="sync">${t('刷新最新 ↻','Refresh latest ↻')}</button><button class="quiet" data-action="full-sync">${t('扫描全部收藏','Scan all saves')}</button></div></section><div id="scan-progress">${progressHTML()}</div><div class="library-search"><label class="sr-only" for="search">${t('搜索收藏','Search saves')}</label><input id="search" type="search" placeholder="${t('搜关键词、笔记或作者…','Search words, notes, or authors…')}" value="${esc(query)}"><button data-action="organize">${t('整理','Organize')}</button></div><div class="filters"><select id="filter" aria-label="${t('阅读状态','Reading status')}">${[['all',t('全部','Everything')],['unread',t('还没看','Unread')],['favorite',t('常用','Favorites')],['content',t('有文字内容','With text')],['archived',t('已归档','Archived')],['trash',t('回收站','Trash')]].map(([v,l])=>`<option value="${v}" ${filter===v?'selected':''}>${l}</option>`).join('')}</select><select id="topic" aria-label="${t('主题','Topic')}"><option value="">${t('所有主题','All topics')}</option>${C.TOPICS.map(v=>`<option value="${esc(v)}" ${topic===v?'selected':''}>${esc(label(v))}</option>`).join('')}</select><select id="collection" aria-label="${t('合集','Collection')}"><option value="">${t('所有合集','All collections')}</option>${data.collections.map(c=>`<option value="${esc(c.id)}" ${collection===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select><select id="sort" aria-label="${t('排序','Sort')}"><option value="position">${t('收藏顺序','Saved order')}</option><option value="title" ${sort==='title'?'selected':''}>${t('标题顺序','Title')}</option><option value="recent" ${sort==='recent'?'selected':''}>${t('最近加入','Recently added')}</option></select></div><div id="result-count" class="result-count"></div><section id="cards" class="cards"></section><button id="more" data-action="more"></button>`;
     cards(); updateProgress();
     $('#search').oninput = e=>{cancelSearch();query=e.target.value;limit=60;cards();};
@@ -522,7 +623,7 @@
       status=next;for(const [id,j]of intelligence){if(j.state==='running'&&j.startedAt&&Date.now()-j.startedAt>20000&&next.aiJob?.requestId!==j.requestId)intelligence.set(id,{...j,state:'failed',error:'ai_result_unknown'});}
       await consumeIntelligence(next.aiJob);refreshIntelligence();statusSnapshot={epoch,startedAt:snapshotStartedAt};offline=false;
       if ((onboarding || initial && isScanning() && !data.items.length) && status.state === 'connected') {
-        onboarding=false; tab='library';
+        onboarding=false; tab='home';
         if ($('#dialog').open && $('#dialog').dataset.kind==='connection') dismiss();
         render();
       }
@@ -572,7 +673,7 @@
     return R.scan(x).readable;
   }
   function fullSourceReady(x){return x?.contentReadVersion===1&&x.contentReadStatus==='ready';}
-  function completeContent(x){return fullSourceReady(x)&&x.insight?.contentVersion===1?x.insight.content||'':'';}
+  function completeContent(x){return Q.completeContent(x);}
   function contentHTML(value){
     const inline=s=>esc(simple(s)).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
     const html=[],paragraph=[];
@@ -607,7 +708,7 @@
     let message=r?.state==='queued'?t('正在等待上一项读取结束…','Waiting for the current read to finish…'):r?.state==='starting'?t('正在开始读取…','Starting the read…'):r?.state==='running'?contentReadMessage():r?.error||'';
     if(r?.error&&pending)message+=' '+r.error;
     if(offline&&pending)message=t('正在重新连接，读取结果会自动更新。你可以先看其它收藏。','Reconnecting. The read result will update automatically. You can browse other saves meanwhile.');
-    if(!message&&readable(x))message=t('原文已读取。','Source text read.');
+    if(!message&&credentials&&readable(x))message=t('已取得部分内容。','Some saved text is available.');
     return `<div role="status" aria-live="polite">${esc(message)}</div>${r?.state==='running'?`<button data-action="cancel-read">${t('取消读取','Cancel reading')}</button>`:''}${pending||!credentials||!/^[a-f0-9]{24}$/.test(x.id)?'':`<button data-action="read" data-id="${esc(x.id)}">${t(r?.error?'重试读取':readable(x)?'重新读取':'读取内容',r?.error?'Retry reading':readable(x)?'Read again':'Read content')}</button>`}`;
   }
   async function requestRead(id,{retry=false,briefAfter=false}={}) {
@@ -765,23 +866,56 @@
     const frameNames={sampled_ocr:t('已均匀采样并读取画面文字','Uniform samples read with OCR'),ocr_setup_required:t('画面文字组件尚未准备好','On-screen text reader needs setup')};
     return `<section class="video-reading"><h3>${t('视频内容','Video content')}</h3><p>${t('按需读取语音与少量画面文字采样，不是完整视觉理解，也不鉴定真假。没有云端模型 token 账单，但会使用测试服务电脑的算力；长视频会分段处理。','Reads speech and sampled on-screen text on request. This is not full visual understanding or a truth check. No cloud-model token bill; processing uses the test host computer. Long videos are processed in chunks.')}</p>${v?`<p class="coverage-note">${t(v.complete?'本次处理完成；覆盖范围仍仅限下列语音与采样。':'本次只得到部分结果，不能视为读完视频。',v.complete?'Processing completed; coverage is limited to speech and samples below.':'Only partial results are available; the video has not been fully read.')} ${v.cached?t('复用相同版本的本机结果。','Reused a local result for the same version.'):''}</p><p>${t('语音：','Audio: ')}${esc(audioNames[v.coverage?.audio]||t('未完成','Not completed'))} · ${t('画面文字：','On-screen text: ')}${esc(frameNames[v.coverage?.frames]||t('未完成','Not completed'))}</p>${v.lastRefreshError?.retainedPrevious?`<p class="warning">${t('最近一次重新读取失败；下方保留上次成功结果，并非这次的新结果。','The latest refresh failed. Results below are from the previous successful read.')} ${esc(failure(Error(v.lastRefreshError.code)))}</p>`:''}${v.error?`<p class="warning">${esc(failure(Error(v.error)))}</p>`:''}${transcript.length?`<details><summary>${t('原始语音转录','Timestamped transcript')}</summary><p class="coverage-note">${t('自动转录可能听错，请对照画面文字或原视频核对。','Automatic transcripts may mishear speech. Check against on-screen text or the original video.')}</p>${transcript.map(t=>`<p><time>${timecode(t.start)}–${timecode(t.end)}</time> ${esc(t.text)}</p>`).join('')}</details>`:''}${frames.length?`<details><summary>${t('采样画面中的文字','Text from sampled frames')} (${frames.length})</summary>${frames.map(f=>`<p><time>${timecode(f.at)}</time> ${esc((f.text||[]).map(t=>t.text).join(' ')||t('此采样未读出文字','No text read in this sample'))}</p>`).join('')}</details>`:''}`:''}</section>`;
   }
+  function detailNav(id){
+    const index=detailOrder.indexOf(id);
+    if(index<0||detailOrder.length<2)return '';
+    const step=(next,label)=>`<button data-action="adjacent" data-id="${esc(detailOrder[next])}" ${detailOrder[next]?'':'disabled'}>${label}</button>`;
+    return `<nav class="detail-nav" aria-label="${t('浏览结果','Browse results')}">
+      ${step(index-1,t('← 上一篇','← Previous'))}
+      <span>${index+1} / ${detailOrder.length}</span>
+      ${step(index+1,t('下一篇 →','Next →'))}
+    </nav>`;
+  }
+  function savedExcerpt(x,a,pending){
+    const saved=Q.savedText(x),note=typeof a.note==='string'?a.note:'';
+    const points=x.research?.points||[];
+    if(!saved&&!points.length&&!note&&!x.comments?.items?.length&&!x.videoAnalysis?.frames?.length){
+      if(pending||reads.get(x.id)?.error||intelligence.get(x.id)?.state==='running')return '';
+      return `<p class="muted">${t('本机只保存了标题。','Only the title is saved on this device.')}</p>`;
+    }
+    return `<div class="saved-excerpt">
+      ${saved?`<h3>${t('已保存的内容','Saved text')}</h3><p class="prewrap">${esc(simple(saved))}</p>`:''}
+      ${points.map(([key,value])=>`<p><strong>${esc(key)}</strong><br>${esc(value)}</p>`).join('')}
+      ${note?`<h3>${t('我的笔记','My note')}</h3><p class="prewrap">${esc(note)}</p>`:''}
+      ${x.comments?.items?.length?`<details><summary>${t('已保存的评论','Saved comments')}</summary>${commentsHTML(x)}</details>`:''}
+      ${x.videoAnalysis?.frames?.length?`<details><summary>${t('画面文字','On-screen text')}</summary>${videoHTML(x)}</details>`:''}
+    </div>`;
+  }
   function detail(id,{refresh=false}={}) {
     const x=item(id);if(!x)return;detailId=id;
     if(!reads.has(id)&&['failed','cancelled','empty'].includes(x.contentReadStatus))reads.set(id,{state:x.contentReadStatus,error:failure(Error(x.contentReadError?.code||'source_unavailable'))});
     const a=annotation(id),content=completeContent(x),ready=fullSourceReady(x),pending=['queued','starting','running'].includes(reads.get(id)?.state);
     const comments=x.comments,partialComments=ready&&(!comments||comments.hasMore!==false||comments.truncated);
     modal(`<button id="dialog-update" data-action="update-app" hidden></button>
+      ${detailNav(id)}
       <div class="detail-head"><p class="eyebrow">${esc(label(a.category||x.category))}</p><h2>${esc(x.title)}</h2><p class="muted">${esc(x.author)}</p></div>
-      <section class="useful-summary content-description">
+      <div class="detail-actions">
         ${content?`<button class="primary content-copy" data-action="copy-content" data-id="${esc(id)}">${t('复制给 AI','Copy for AI')}</button>`:''}
-        ${content?`<div class="content-text">${contentHTML(content)}</div>`:`<p id="content-wait">${t('正在读取内容，完成后会直接显示在这里。','Reading this save. The useful content will appear here when ready.')}</p>`}
+        ${originalLink(x)}
+      </div>
+      <section class="useful-summary content-description">
+        ${content?`<div class="content-text">${contentHTML(content)}</div>`:savedExcerpt(x,a,pending)}
         ${!ready||pending?`<div id="source-progress">${readProgress(x)}</div>`:''}
         ${ready?`<div id="intelligence-progress">${intelligenceProgress(id)}</div>`:''}
-        ${partialComments?`<p class="muted">${t('评论尚未全部取得；下文包含本次已读到的有用补充。','Some comments could not be loaded. This includes useful additions from the comments received.')}</p>`:''}
+        ${partialComments&&content?`<p class="muted">${t('部分评论尚未取得。','Some comments could not be loaded.')}</p>`:''}
       </section>`, 'detail');
+    if(!refresh)$('#dialog').scrollTop=0;
     renderVersion();
-    if(credentials&&ready&&!content&&!pending&&(!intelligence.has(id)||intelligence.get(id).state==='done'))void requestInsight(id);
-    if(!refresh&&credentials&&status?.state==='connected'&&/^[a-f0-9]{24}$/.test(id)&&!ready&&!reads.has(id))void requestRead(id);
+    if(credentials&&!offline&&ready&&!content&&!pending&&(!intelligence.has(id)||intelligence.get(id).state==='done'))void requestInsight(id);
+    if(!refresh&&credentials&&status?.state==='connected'&&!offline&&/^[a-f0-9]{24}$/.test(id)&&!ready){
+      if(!reads.has(id))void requestRead(id);
+      else pollSoon();
+    }
   }
   function repoHTML(checks) {
     return checks.map(c=>`<p><a href="${esc(R.safeLink(c.url))}" target="_blank" rel="noopener noreferrer">${esc(c.repo)} ↗</a><br>${c.status==='checked'?`${t('许可证','License')}: ${esc(c.license)} · ${c.archived?t('已归档','Archived'):t('未归档','Not archived')}<br>${t('最近推送','Last push')} ${esc(c.pushedAt?.slice(0,10)||'—')}`:t('尚未核实，不据此判断风险。','Not verified; no risk verdict.')}<br><small>${t('查询时间','Checked')} ${esc(date(c.checkedAt))} · ${t('不涵盖 API 费用或依赖授权。','Does not verify API costs or dependency terms.')}</small></p>`).join('');
@@ -814,7 +948,7 @@
     intelligence.set(job.targetId,{...job,startedAt:pending?.startedAt||Date.parse(job.startedAt)||Date.now()});
     if(job.state==='done'&&job.result){
       consumedJobs.add(receipt);
-      if(job.kind==='insight'){const x=item(job.targetId);if(x){const normalized=C.normalizeInsight(job.result);if(!normalized){intelligence.set(job.targetId,{...job,state:'failed',error:'ai_result_unsupported'});return;}x.insight=normalized;await save();if(detailId===job.targetId&&$('#dialog').dataset.kind==='detail')refreshDetail();}}
+      if(job.kind==='insight'){const x=item(job.targetId);if(x){const normalized=C.normalizeInsight(job.result);if(!normalized){intelligence.set(job.targetId,{...job,state:'failed',error:'ai_result_unsupported'});return;}x.insight=normalized;renderRecentRows();await save();if(detailId===job.targetId&&$('#dialog').dataset.kind==='detail')refreshDetail();}}
       else {const a=annotation(job.targetId);data.annotations[job.targetId]={...a,buildBrief:{...a.buildBrief,result:job.result}};await save();}
     }
   }
@@ -822,7 +956,6 @@
     refreshQuickAnswer();
     prepareQuickAnswer();
     if($('#intelligence-progress')&&detailId)$('#intelligence-progress').innerHTML=intelligenceProgress(detailId);
-    if($('#content-wait')&&detailId)$('#content-wait').hidden=!!intelligence.get(detailId)?.partialContent;
     if($('#dialog').dataset.kind==='brief'&&detailId){
       const pending=intelligence.get(detailId), result=annotation(detailId).buildBrief?.result;
       if($('#brief-progress'))$('#brief-progress').innerHTML=intelligenceProgress(detailId);
@@ -851,7 +984,7 @@
   }
   function addLink() {
     modal(`<h2>${t('补充一条收藏','Add a reference')}</h2><form id="add-form"><label for="add-url">${t('链接','Link')}</label><input id="add-url" type="url" required><label for="add-title">${t('标题','Title')}</label><input id="add-title" required><label for="add-text">${t('原文片段或笔记（可选）','Source text or notes (optional)')}</label><textarea id="add-text" rows="4"></textarea><p class="muted">${t('只保存链接不会自动读完网页或视频。','Saving a link does not read the page or watch the video.')}</p><button class="primary">${t('保存','Save')}</button></form>`, 'add');
-    $('#add-form').onsubmit=e=>{e.preventDefault();data.items=C.mergeItems(data.items,[{url:$('#add-url').value,title:$('#add-title').value,description:$('#add-text').value}]).items;save();dismiss();tab='library';render();};
+    $('#add-form').onsubmit=e=>{e.preventDefault();data.items=C.mergeItems(data.items,[{url:$('#add-url').value,title:$('#add-title').value,description:$('#add-text').value}]).items;save();dismiss();resetRecent();render();};
   }
   function aiDialog() {
     modal(`<h2>${t('不记得原词，也能找','Search without the exact words')}</h2><p>${t('下载一个多语言模型，在此设备上匹配你的问题和收藏文字。没有云端模型 token 账单，但会使用网络流量、内存和电量。','Download a multilingual model to match your goal to saved text on this device. No cloud-model token bill; it uses bandwidth, memory and battery.')}</p><p class="coverage-note">${t('检索当前库的全部已保存文字，长文会分段处理；进度会显示实际覆盖数量。向量缓存按账号隔离，内容变化后重新计算。未读正文和未读取的视频不在证据中。','Searches all saved text in the active library, splitting long text into chunks. Progress shows actual coverage. Vector caches are account-isolated and refreshed when text changes. Unread posts and videos are not evidence.')}</p><p id="ai-progress" role="status"></p><div class="actions"><button class="primary" data-action="enable-ai">${t('下载并开启','Download and enable')}</button><button data-action="disable-ai">${t('使用基础匹配','Use basic matching')}</button></div>`, 'ai');
@@ -875,14 +1008,29 @@
       catch(error){notify(failure(error));target.disabled=false;}return;
     }
     if(action==='cancel-sync'){target.disabled=true;try{await api('/api/cancel-sync',{});await refreshStatus();}catch(error){notify(failure(error));target.disabled=false;}return;}
-    if(action==='home'||action==='library'){tab=action==='home'?'home':'library';dismiss();render();return;}
+    if(action==='home'||action==='library'){tab=action;dismiss();render();window.scrollTo(0,0);return;}
     if(action==='demo'){if(credentials)return notify(t('连接账号时不混入示例收藏。','Examples stay separate from your connected account.'));const s=window.REDBOT_SEED;data.items=C.mergeItems(data.items,s.items).items;const guides=new Map(data.guides.map(g=>[g.id,g]));s.guides.forEach(g=>guides.set(g.id,g));data.guides=[...guides.values()];save();render();return;}
     if(action==='choice'){choice=target.dataset.choice;return findStart();}
     if(action==='keep'){if(answer?.status!=='ready')return;data.goalState.plan={goal,choice:choice||answer.guide?.id||(answer.source?'save:'+answer.source.id:''),status:'ready',sourceId:answer.source?.id||'',updatedAt:new Date().toISOString()};save();notify(t('已记住，下次从这里继续。','Saved. Continue here next time.'));return;}
     if(action==='resume'){goal=data.goalState.plan.goal;choice=data.goalState.plan.choice;return findStart();}
     if(action==='skip'){const key=C.hash(goal.toLowerCase());data.goalState.skips[key]=[...new Set([...(data.goalState.skips[key]||[]),answer.guide?.id||answer.source?.id||''])];choice='';save();return findStart();}
     if(action==='favorite'||action==='read-mark'||action==='archive'||action==='trash'){const key={favorite:'favorite','read-mark':'read',archive:'archived',trash:'trashed'}[action];data.annotations[id]={...a,[key]:!a[key]};save();render();if($('#dialog').open)detail(id);return;}
-    if(action==='detail')return detail(id);
+    if(action==='recent-filter'){recentFilter=target.dataset.filter;recentLimit=RECENT_PAGE;renderRecentRows();return;}
+    if(action==='recent-more'){recentLimit+=RECENT_PAGE;renderRecentRows();return;}
+    if(action==='recent-clear'){resetRecent();$('#recent-query').value='';renderRecentRows();$('#recent-query').focus();return;}
+    if(action==='detail'){
+      // The reader can page past the first 12 rows without expanding the list.
+      detailOrder=target.classList.contains('recent-save')?recentOrder:[];
+      return detail(id);
+    }
+    if(action==='adjacent'){
+      const direction=detailOrder.indexOf(id)>detailOrder.indexOf(detailId)?1:-1;
+      detail(id);
+      const controls=document.querySelectorAll('.detail-nav button');
+      const next=controls[direction===1?1:0];
+      (next?.disabled?$('#dialog-close'):next)?.focus({preventScroll:true});
+      return;
+    }
     if(action==='cancel-video'||action==='cancel-read'){target.disabled=true;try{await api(action==='cancel-video'?'/api/cancel-video':'/api/cancel-read',{});await refreshStatus();}catch(error){if(['no_read_running','no_video_running'].includes(error.message)){await recoverCancelledRead();return;}const r=reads.get(detailId);if(r)r.error=failure(error);refreshDetail();}return;}
     if(action==='video'){target.disabled=true;try{await api('/api/video',{id});videoStartedAt=Date.now();status={...status,job:{kind:'video',state:'running',startedAt:new Date().toISOString()}};if($('#video-progress'))$('#video-progress').innerHTML=videoProgress();$('#account').textContent=accountLabel();}catch(error){notify(failure(error));target.disabled=false;}return;}
     if(action==='read')return requestRead(id,{retry:true});
@@ -926,9 +1074,19 @@
     for(const event of ['input','pointerdown','keydown'])document.addEventListener(event,()=>{userInteracted=true;},{capture:true,passive:true,once:true});
     document.addEventListener('click',e=>{const button=e.target.closest('[data-action]');if(button&&!button.disabled)act(button.dataset.action,button).catch(error=>notify(failure(error)));});
     $('#dialog-close').onclick=dismiss;
+    document.addEventListener('keydown',e=>{
+      if(e.isComposing||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey||e.defaultPrevented)return;
+      if(e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+      if(e.key==='/'&&!$('#dialog').open&&$('#recent-query')){
+        e.preventDefault();$('#recent-query').focus();return;
+      }
+      if(!detailId||!selected(detailId)||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+      const button=document.querySelectorAll('.detail-nav button')[e.key==='ArrowRight'?1:0];
+      if(button&&!button.disabled){e.preventDefault();button.click();}
+    });
     $('#dialog').addEventListener('cancel',e=>{e.preventDefault();dismiss();});
     $('#dialog').addEventListener('click',e=>{if(e.target===$('#dialog')){const r=$('#dialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();}});
-    $('#backup-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>45*1024*1024)throw Error();const raw=JSON.parse(await f.text());if(!Array.isArray(raw.items))throw Error();data.items=C.mergeItems(data.items,raw.items).items;data.annotations={...raw.annotations,...data.annotations};const cs=new Map(data.collections.map(c=>[c.id,c]));for(const c of raw.collections||[])if(!cs.has(c.id))cs.set(c.id,c);data.collections=[...cs.values()];if(!data.goalState?.plan&&raw.goalState)data.goalState=C.normalizeGoalState(raw.goalState);const gs=new Map(data.guides.map(g=>[g.id,g]));for(const g of raw.guides||[]){const n=C.normalizeGuide(g);if(n&&!gs.has(n.id))gs.set(n.id,n);}data.guides=[...gs.values()];data.remoteCursor=null;libraryPage=null;lastFetch='';await save();dismiss();tab='library';render();notify(t('备份已合并，已有笔记保留。','Backup merged. Existing notes are kept.'));}catch{notify(t('无法读取这份备份，请选择有效的 RedBot JSON 备份。','Could not read this backup. Choose a valid RedBot JSON backup.'));}e.target.value='';};
+    $('#backup-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>45*1024*1024)throw Error();const raw=JSON.parse(await f.text());if(!Array.isArray(raw.items))throw Error();data.items=C.mergeItems(data.items,raw.items).items;data.annotations={...raw.annotations,...data.annotations};const cs=new Map(data.collections.map(c=>[c.id,c]));for(const c of raw.collections||[])if(!cs.has(c.id))cs.set(c.id,c);data.collections=[...cs.values()];if(!data.goalState?.plan&&raw.goalState)data.goalState=C.normalizeGoalState(raw.goalState);const gs=new Map(data.guides.map(g=>[g.id,g]));for(const g of raw.guides||[]){const n=C.normalizeGuide(g);if(n&&!gs.has(n.id))gs.set(n.id,n);}data.guides=[...gs.values()];data.remoteCursor=null;libraryPage=null;lastFetch='';await save();dismiss();resetRecent();render();notify(t('备份已合并，已有笔记保留。','Backup merged. Existing notes are kept.'));}catch{notify(t('无法读取这份备份，请选择有效的 RedBot JSON 备份。','Could not read this backup. Choose a valid RedBot JSON backup.'));}e.target.value='';};
     resetSearchScope();
     try {data=normalize(await cacheRead()||(!credentials?stored('shelf.library.v1',{}):{}));}catch{}
     // Browsing the saved device copy must not wait for any network request.
@@ -957,7 +1115,7 @@
         }
       } finally {
         polling=false;clearTimeout(pollTimer);
-        const pending=Array.from(intelligence.values()).some(j=>j.state==='running')||Array.from(reads.values()).some(r=>['queued','starting','running'].includes(r.state));
+        const pending=Array.from(intelligence.values()).some(j=>j.state==='running')||['queued','starting','running'].includes(reads.get(detailId)?.state);
         const reconnecting=!document.hidden&&credentials&&(!configValidated||offline);
         pollTimer=setTimeout(poll,reconnecting?reconnectDelay:libraryPage?100:pending||status?.job?.state==='running'||status?.aiJob?.state==='running'||status?.state==='waiting'?800:30000);
       }

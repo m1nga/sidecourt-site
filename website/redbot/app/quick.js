@@ -3,6 +3,40 @@
 'use strict';
 const C=root.ShelfCore||(typeof require==='function'?require('./core.js'):null);
 const R=root.RedBotCheck||(typeof require==='function'?require('./check.js'):null);
+// Recent IDs cover only the latest check. Include older, imported and offline
+// saves too, even when an ID in the recent page is missing from this device.
+function completeContent(x){
+ return x?.contentReadVersion===1&&x.contentReadStatus==='ready'&&x.insight?.contentVersion===1
+  ?x.insight.content||'':'';
+}
+function browse(state,query='',filter='all'){
+ const ann=state.annotations||{},recent=new Map((Array.isArray(state.recent?.ids)?state.recent.ids:[]).map((id,i)=>[id,i]));
+ const active=state.items.filter(x=>{
+  const a=ann[x.id];
+  if(a?.trashed||a?.archived)return false;
+  if(filter==='favorite')return !!a?.favorite;
+  if(filter==='ready')return !!completeContent(x);
+  if(filter==='video')return x.type==='video';
+  if(filter==='note')return x.type!=='video';
+  return true;
+ });
+ active.sort((a,b)=>(recent.get(a.id)??recent.size)-(recent.get(b.id)??recent.size)||a.position-b.position);
+ // Stable sorting retains recent order among equally relevant results.
+ return query.trim()?C.filterItems(active,state,'all','all',query.trim(),'position'):active;
+}
+function savedText(x){
+ return x.description||x.summary||x.readingNotes||x.research?.decision||x.transcript||
+  x.videoAnalysis?.transcript?.map(line=>line.text).join(' ')||x.insight?.overview||'';
+}
+function preview(x,annotation,query=''){
+ const match=query.trim()&&!C.normalizeSearchText(x.title).includes(C.normalizeSearchText(query.trim()))
+  ?C.matchSnippet(x,annotation,query):'';
+ const source=match||completeContent(x)||savedText(x);
+ // Only this short display copy loses formatting. Keep the source and export intact.
+ const text=source.slice(0,600).replace(/^#{1,6}\s+/gm,'').replace(/\*\*/g,'').replace(/\s+/g,' ').trim();
+ const start=text.startsWith(x.title)?text.slice(x.title.length).trim():text;
+ return start.length>140?start.slice(0,140).replace(/[\uD800-\uDBFF]$/,'')+'…':start;
+}
 function search(items,state,goal){
  const query=C.normalizeSearchText(goal).trim(),terms=[...new Set([...C.goalTerms(query),...query.split(/[\s,，;；]+/).filter(t=>/^[\u3400-\u9fff]{2,8}$/.test(t))])],ann=state.annotations||{};
  if(!query||!terms.length)return [];
@@ -36,5 +70,5 @@ function handoff(x,goal,language='zh'){
  const reference=[title,author,url,insight?(zh?'AI 整理的内容与方法（请结合原文核对）：':'AI-organized overview and method (check against the source):'):(zh?'已读取的原文节选（不是AI总结）：':'Read source excerpt (not an AI summary):'),method].filter(Boolean).map(line=>String(line).split('\n').map(s=>'> '+s).join('\n')).join('\n');
  return intro.join('\n\n')+'\n\n'+reference;
 }
-root.RedBotQuick={search,handoff};if(typeof module!=='undefined')module.exports=root.RedBotQuick;
+root.RedBotQuick={search,handoff,browse,completeContent,savedText,preview};if(typeof module!=='undefined')module.exports=root.RedBotQuick;
 })(typeof window==='undefined'?globalThis:window);
