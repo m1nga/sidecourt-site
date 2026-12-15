@@ -183,3 +183,18 @@ print('BreakingGap published at /drops/breakinggap/.')
 # Shared search metadata is applied after all product overlays.
 from seo import finish_search_metadata
 finish_search_metadata(out)
+
+# CleanPause test builds: a link-only page for invited testers. It is not in the sitemap and carries noindex.
+# Its packages are assets.json entries without 'platform', so the update feed of installed copies is untouched.
+import re
+test_html = (root / 'cleanpause-test.html').read_text(encoding='utf-8')
+assert 'name="robots" content="noindex' in test_html and 'file:' not in test_html and '__' not in test_html
+test_links = re.findall(r'href="/(downloads/[^"]+)"', test_html)
+assert test_links, 'test page has no downloads'
+for link in test_links:
+ entry = [a for a in assets if a['destination'] == link]
+ assert len(entry) == 1 and 'platform' not in entry[0], link
+ assert entry[0]['sha256'] in test_html, link
+(out / 'cleanpause/test').mkdir(parents=True, exist_ok=True)
+(out / 'cleanpause/test/index.html').write_text(test_html, encoding='utf-8')
+print('CleanPause test page published at /cleanpause/test/ with', len(test_links), 'downloads.')

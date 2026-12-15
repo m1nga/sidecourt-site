@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#19271d">
+<title>CleanPause 0.2.0 test build</title>
+<style>
+:root{color-scheme:dark;--paper:#f5f2e6;--ink:#152219;--muted:#cbd0bf;--line:rgba(245,242,230,.23);--serif:Georgia,"Times New Roman",serif;--sans:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;--gutter:clamp(24px,5vw,88px)}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:var(--paper);font:17px/1.55 var(--sans);-webkit-font-smoothing:antialiased}h1,h2,h3,p{margin:0}a{color:inherit}a:focus-visible,summary:focus-visible{outline:3px solid #bdd79d;outline-offset:6px}
+.wrap{max-width:1100px;margin-inline:auto;padding-inline:var(--gutter)}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:30px var(--gutter)}.nav a{text-decoration:none}.brand{font-size:21px;font-weight:600}.nav-links{font-size:14px}
+header.top{padding-block:64px 56px}.tag{font-size:13px;letter-spacing:.3em;font-weight:600;color:#b7c6a9}h1{font:400 clamp(40px,5vw,66px)/1.08 var(--serif);letter-spacing:-.04em;margin-top:18px}.lede{margin-top:22px;max-width:46ch;color:var(--muted)}.lede strong{color:var(--paper);font-weight:500}
+.builds{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,4vw,56px);padding-block:8px 72px}.build{border-top:1px solid var(--line);padding-top:28px}.build h2{font:400 32px/1.1 var(--serif);letter-spacing:-.03em}.pill{margin-top:22px;min-height:48px;padding:13px 25px;display:inline-flex;align-items:center;gap:16px;border-radius:99px;background:var(--paper);color:var(--ink);font-size:16px;font-weight:600;text-decoration:none;transition:background .2s,transform .2s}.pill:hover{background:#fffdf4;transform:translateY(-2px)}.meta{margin-top:16px;font-size:14px;color:var(--muted)}.build ol{margin:22px 0 0;padding-left:21px;font-size:15px;line-height:1.65}.build li{padding:3px 0 3px 4px}.sha{display:block;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace;margin-top:14px;color:var(--muted)}.warn{margin-top:16px;font-size:14px;padding:12px 14px;border:1px solid #c9a96a66;border-radius:10px;color:#f1e3c2}
+.section{background:#19271d;padding-block:72px}.section h2{font:400 clamp(32px,3.4vw,46px)/1.1 var(--serif);letter-spacing:-.03em}.section .sub{margin-top:14px;color:var(--muted);max-width:52ch}
+.exits{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:36px;list-style:none;padding:0}.exits li{border-top:1px solid var(--line);padding-top:18px;font-size:15px;color:var(--muted)}.exits b{display:block;color:var(--paper);font-weight:500;font-size:17px;margin-bottom:6px}kbd{font:inherit;padding:1px 6px;border:1px solid var(--line);border-radius:4px;white-space:nowrap}
+.checks{list-style:none;padding:0;margin:36px 0 0;counter-reset:c}.checks li{position:relative;padding:18px 0 18px 46px;border-top:1px solid var(--line);counter-increment:c;font-size:16px}.checks li:last-child{border-bottom:1px solid var(--line)}.checks li:before{content:counter(c,decimal-leading-zero);position:absolute;left:0;top:21px;font-size:13px;color:#b7c6a9;font-variant-numeric:tabular-nums}.checks .zh{display:block;color:var(--muted);font-size:14px;margin-top:3px}
+.report{padding-block:64px 80px}.report p{margin-top:14px;color:var(--muted);max-width:56ch}
+.foot{display:flex;justify-content:space-between;gap:24px;padding:30px var(--gutter);font-size:14px;color:var(--muted);border-top:1px solid var(--line)}
+@media(max-width:760px){.builds,.exits{grid-template-columns:1fr}.pill{width:100%;justify-content:center}}
+@media(prefers-reduced-motion:reduce){.pill{transition:none}.pill:hover{transform:none}}
+</style>
+</head>
+<body>
+<nav class="nav"><a class="brand" href="/cleanpause/">CleanPause</a><a class="nav-links" href="/cleanpause/">Current release ↗</a></nav>
+<main>
+<header class="top wrap">
+ <p class="tag">TEST BUILD · 0.2.0 · 15 DEC 2026</p>
+ <h1>Help us test the next CleanPause.</h1>
+ <p class="lede">This build is for invited testers. <strong>We are testing whether it works, not how it looks</strong>: the cleaning screen still uses placeholder art. Please save your work before you start.<br>本页面供受邀测试者使用。这一轮只测功能，清洁画面还是占位画面。开始前请先保存手上的工作。</p>
+</header>
+
+<section class="builds wrap" aria-label="Downloads">
+ <div class="build">
+  <h2>Mac</h2>
+  <a class="pill" href="/downloads/CleanPause-0.2.0-test1.zip" download="CleanPause-0.2.0-test1.zip">Download for Mac <span aria-hidden="true">↓</span></a>
+  <p class="meta">0.2.0 test 1 · macOS 13 or later · Apple silicon &amp; Intel<br>Developer ID signed and notarized by Apple · 18.3 MB ZIP</p>
+  <ol><li>Unzip and move CleanPause to Applications.<br>解压后拖进"应用程序"。</li><li>Open it and allow Accessibility when asked.<br>打开，按提示授予"辅助功能"权限。</li><li>Start a clean.<br>开始清洁。</li></ol>
+  <span class="sha">SHA-256 a9ea585ac9c18f5d63849eeaba42daa58bfe513424e08bd06f9e1df70a97daef</span>
+ </div>
+ <div class="build">
+  <h2>Windows</h2>
+  <a class="pill" href="/downloads/CleanPause-Windows-0.2.0-preview.2-test1-x64.zip" download="CleanPause-Windows-0.2.0-preview.2-test1-x64.zip">Download for Windows <span aria-hidden="true">↓</span></a>
+  <p class="meta">0.2.0-preview.2 test 1 · Windows 11 · Intel / AMD 64-bit<br>Unsigned · 86.6 MB ZIP</p>
+  <p class="warn">This build is not signed yet, so Windows shows a blue SmartScreen box. Choose <b>More info › Run anyway</b> only if you got this page from Ming. On a work computer, check your company’s policy first.<br>未签名，Windows 会弹出蓝色提示。确认链接来自 Ming 后，点"更多信息 › 仍要运行"。公司电脑请先确认公司规定。</p>
+  <ol><li>Extract the whole folder, then open CleanPause.exe. Read READ-ME-FIRST.txt.<br>解压整个文件夹后运行 CleanPause.exe，先读 READ-ME-FIRST.txt。</li><li>Choose Start cleaning and wait for “Input paused”.<br>点"开始清洁"，等出现"输入已暂停"。</li></ol>
+  <span class="sha">SHA-256 60b0004d2ffef417a584deb15466fd101115226f1231a7285132515fb68c135d</span>
+ </div>
+</section>
+
+<section class="section">
+ <div class="wrap">
+  <h2>Three ways out. Learn them first.</h2>
+  <p class="sub">They must always work. If one doesn’t, that is the most important thing to report.<br>先记住三种退出方式。哪一种失效，都是最重要的反馈。</p>
+  <ul class="exits">
+   <li><b>Hold the ring</b>Hold the ring on screen for 3 seconds.<br>按住屏幕上的圆环 3 秒。</li>
+   <li><b>Type <kbd>done</kbd></b>Just type the word.<br>直接输入 done。</li>
+   <li><b>Emergency keys</b>Mac <kbd>⌃ ⌥ ⌘ Esc</kbd><br>Windows <kbd>Ctrl Alt Shift Esc</kbd></li>
+  </ul>
+ </div>
+</section>
+
+<section class="wrap" style="padding-block:72px">
+ <h2 style="font:400 clamp(32px,3.4vw,46px)/1.1 var(--serif);letter-spacing:-.03em">What to test</h2>
+ <ol class="checks">
+  <li>Wipe the whole keyboard and trackpad. Nothing gets typed or clicked.<span class="zh">擦整块键盘和触控板，不会打出字，也不会点到东西。</span></li>
+  <li>Try each of the three exits, one per clean.<span class="zh">三种退出方式各试一次。</span></li>
+  <li>Type <kbd>done</kbd> slowly, and on a non-US keyboard layout if you have one.<span class="zh">慢慢输入 done；有非美式键盘布局的也试一下。</span></li>
+  <li>After you exit, the next key lands in the document you were using.<span class="zh">退出后按的第一个键，落在原来的文档里。</span></li>
+  <li>Mac: three-finger swipes, Mission Control and hot corners don’t fire while cleaning.<span class="zh">Mac：清洁时三指滑动、调度中心、触发角都不会触发。</span></li>
+  <li>Close the lid during a clean for 10 s, 60 s and 10 min, on battery and on power. Input works when you reopen, and “Continue cleaning” is offered once.<span class="zh">清洁中合盖 10 秒、60 秒、10 分钟（电池、插电各一次）。开盖后输入正常，只提示一次"继续清洁"。</span></li>
+  <li>Windows: repeat the lid test with the lid set to “Sleep” and to “Do nothing”.<span class="zh">Windows：合盖动作分别设为"睡眠"和"不执行任何操作"再测。</span></li>
+  <li>Plug or unplug an external display during a clean.<span class="zh">清洁中插拔外接显示器。</span></li>
+  <li>Start a new clean right after finishing one.<span class="zh">刚擦完马上再开一次。</span></li>
+  <li>Mac: on macOS 27.3, note every permission prompt during first install.<span class="zh">Mac：在 macOS 27.3 上首次安装，记下出现的每个权限提示。</span></li>
+ </ol>
+</section>
+
+<section class="section report">
+ <div class="wrap">
+  <h2>Tell Ming what happened.</h2>
+  <p>Your computer model, macOS or Windows version, which checks failed, what you saw, and a photo or screen recording if you can. CleanPause never records or sends what you type.<br>请告诉 Ming：电脑型号、系统版本、哪几项没通过、看到了什么，能拍照或录屏最好。CleanPause 不会记录或上传你输入的内容。</p>
+  <p>Not a security lock: Touch ID, the power button and some system keys can’t be paused.<br>这不是电脑安全锁：Touch ID、电源键和部分系统按键无法暂停。</p>
+ </div>
+</section>
+</main>
+<footer class="foot"><span>CleanPause test build</span><a href="/cleanpause/">sidecourt.space/cleanpause</a></footer>
+</body>
+</html>

@@ -66,5 +66,19 @@
     "size": 78161279,
     "sha256": "8f2a0d1cf41bdf7103b081e59457dd2866783ebbd030beec1de4c590897b5458",
     "release_id": 385506648
+  },
+  {
+    "destination": "downloads/CleanPause-0.2.0-test1.zip",
+    "source": "launch/downloads/CleanPause-0.2.0-test1.zip",
+    "size": 18259865,
+    "sha256": "a9ea585ac9c18f5d63849eeaba42daa58bfe513424e08bd06f9e1df70a97daef",
+    "release_id": 482699485
+  },
+  {
+    "destination": "downloads/CleanPause-Windows-0.2.0-preview.2-test1-x64.zip",
+    "source": "launch/downloads/CleanPause-Windows-0.2.0-preview.2-test1-x64.zip",
+    "size": 86603314,
+    "sha256": "60b0004d2ffef417a584deb15466fd101115226f1231a7285132515fb68c135d",
+    "release_id": 482699485
   }
 ]
